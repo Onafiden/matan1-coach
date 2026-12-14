@@ -1,0 +1,14 @@
+{
+  "name": "Матан · Математический анализ",
+  "short_name": "Матан",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#3457ed",
+  "background_color": "#f6f8fc",
+  "icons": [
+    { "src": "mark.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}
