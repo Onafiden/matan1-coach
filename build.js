@@ -52,6 +52,8 @@ out(
     JSON.stringify({
       theory,
       fixed: rows("variants"),
+      testPaper: rows("test-paper"),
+      testPractice: rows("test-practice"),
       workshop: rows("workshop"),
       patterns: rows("generator"),
       icons,

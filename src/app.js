@@ -15,10 +15,19 @@ import { torus, graph } from "./graphics.js";
 const $ = (sel) => document.querySelector(sel);
 const main = $("main"),
   dialog = $("dialog"),
-  bank = generate(data.patterns, data.fixed, data.workshop),
+  bank = generate(
+    data.patterns,
+    data.fixed,
+    data.workshop,
+    data.testPaper,
+    data.testPractice,
+  ),
   qs = data.theory;
 const lookup = new Map(bank.map((t) => [t.id, t]));
 const byId = (id) => lookup.get(id);
+const testPaper = data.testPaper.map((_, i) => byId("p" + (i + 1)));
+const testGroup = (n) =>
+  bank.filter((t) => t.testNumber === n && t.id.includes("-"));
 const lesson = (n) => qs[Number(n) - 1];
 const cards = [...qs, ...extra.map((t, i) => ({ ...t, n: 93 + i }))];
 const card = (n) => cards[n - 1];
@@ -171,6 +180,7 @@ const menus = [
   ["guide", "library-big", "Справочник"],
   ["tkr", "clipboard-list", "ТКР"],
   ["ikr", "file-pen-line", "ИКР"],
+  ["test", "list-checks", "Тестовая КР"],
   ["exam", "graduation-cap", "Экзамен"],
   ["sim", "timer", "Симулятор"],
   ["plan", "calendar-days", "План занятий"],
@@ -188,12 +198,12 @@ function chrome(tab) {
     "<nav>" +
     menus
       .map(
-        ([id, icon, name], i) =>
-          (i === 5
+        ([id, icon, name]) =>
+          (id === "tkr"
             ? "<small>Подготовка</small>"
-            : i === 9
+            : id === "plan"
               ? "<small>Прогресс</small>"
-              : i === 11
+              : id === "settings"
                 ? '</nav><div class="foot">'
                 : "") +
           link(id, ic(icon) + name, tab === id ? "nav current" : "nav"),
@@ -356,11 +366,62 @@ function star(id) {
 function level(t) {
   return `<span class="level" title="Сложность ${t.level} из 5">${Array.from({ length: 5 }, (_, i) => '<i class="' + (i < t.level ? "lit" : "") + '"></i>').join("")} ${t.level}/5</span>`;
 }
+function testPage(num) {
+  const drill = !!testPaper[Number(num) - 1];
+  const tasks = drill ? testGroup(+num) : testPaper;
+  back = active;
+  context = tasks;
+  return (
+    head(
+      "Тестовая КР",
+      "10 заданий · 120 похожих задач",
+      link(
+        drill ? "sim/test/new" : "sim/test",
+        ic("timer", 18) + "Пройти на время",
+        "primary",
+      ),
+    ) +
+    "<p>Выбери номер, чтобы потренироваться на похожих задачах.</p>" +
+    tabs(
+      [
+        ["test", "Контрольная"],
+        ...testPaper.map((t) => ["test/" + t.testNumber, "№" + t.testNumber]),
+      ],
+      active,
+    ) +
+    '<section class="panel"><div class="line wrap"><h2>' +
+    (drill ? "Похожие на №" + num : "Исходный вариант") +
+    "</h2><small>Решено " +
+    solved(tasks) +
+    " из " +
+    tasks.length +
+    "</small></div>" +
+    tasks.map(taskRow).join("") +
+    "</section>"
+  );
+}
+function taskLabel(t, fallback) {
+  if (t.testNumber)
+    return (
+      "Тестовая КР · № " +
+      t.testNumber +
+      (t.id.includes("-")
+        ? " · Тренировка " + (Number(t.id.split("-")[1]) - 1)
+        : "")
+    );
+  if (t.id.startsWith("v"))
+    return (
+      (t.type === "tkr" ? "ТКР" : "ИКР") +
+      " · Вариант 1 · № " +
+      (((+t.id.slice(1) - 1) % 6) + 1)
+    );
+  return fallback;
+}
 function taskRow(t) {
   const r = st.results[t.id];
   return link(
     "task/" + t.id,
-    `<div class="grow"><div class="meta">${r ? ic(r.ok ? "circle-check" : "circle-x", 16) : ""}${t.id.startsWith("v") ? (t.type === "tkr" ? "ТКР" : "ИКР") + " · Вариант 1 · № " + (((+t.id.slice(1) - 1) % 6) + 1) : topics[t.topic]} ${level(t)}</div>${prose(t.q)}</div>${chev}`,
+    `<div class="grow"><div class="meta">${r ? ic(r.ok ? "circle-check" : "circle-x", 16) : ""}${taskLabel(t, topics[t.topic])} ${level(t)}</div>${prose(t.q)}</div>${chev}`,
     "row problem",
   );
 }
@@ -447,17 +508,21 @@ function task(t) {
   );
   if (!similar.length)
     similar = bank.filter((u) => t.id !== u.id && t.topic === u.topic);
-  const progression = t.id.startsWith("v")
-    ? bank.slice(t.type === "tkr" ? 0 : 6, t.type === "tkr" ? 6 : 12)
-    : context;
+  const progression = testPaper.includes(t)
+    ? testPaper
+    : t.testNumber && !context.includes(t)
+      ? testGroup(t.testNumber)
+      : t.id.startsWith("v")
+        ? bank.slice(t.type === "tkr" ? 0 : 6, t.type === "tkr" ? 6 : 12)
+        : context;
   let next =
     progression[progression.indexOf(t) + 1] || progression[0] || bank[0];
   return (
     link(back, ic("arrow-left", 17) + "К задачам", "back") +
     head(lesson(t.ref).title, topics[t.topic], star(t.id)) +
-    `<section class="panel exercise"><div class="line wrap"><b>${t.id.startsWith("v") ? (+t.id.slice(1) < 7 ? "ТКР" : "ИКР") + " · Вариант 1 · № " + (((+t.id.slice(1) - 1) % 6) + 1) : "Задача " + (bank.indexOf(t) + 1)}</b>${level(t)}</div>${prose(t.q)}<div class="answerline">${inputBox(t, st.draft[t.id])}${t.key ? btn("submit", "Проверить", "primary") : ""}</div>${t.key ? "<small>Примеры ввода — 1/2, 2*x^3, sqrt(x), sin(x), exp(x), ln(x), atan(x), pi. Для первообразной +C необязательно. Проверка численная по точкам.</small>" : "<small>Сверь доказательство с решением и оцени себя.</small>"}<div id="feedback" role="status"></div>
+    `<section class="panel exercise"><div class="line wrap"><b>${taskLabel(t, "Задача " + (bank.indexOf(t) + 1))}</b>${level(t)}</div>${prose(t.q)}<div class="answerline">${inputBox(t, st.draft[t.id])}${t.key ? btn("submit", "Проверить", "primary") : ""}</div>${t.key ? "<small>Примеры ввода — 1/2, 2*x^3, sqrt(x), sin(x), exp(x), ln(x), atan(x), pi. Для первообразной +C необязательно. Проверка численная по точкам.</small>" : "<small>Сверь доказательство с решением и оцени себя.</small>"}<div id="feedback" role="status"></div>
  ${fold("Подсказка 1", prose(t.h1))}${fold("Подсказка 2", prose(t.h2))}${solution(t)}
- <div class="line wrap grading"><span>Самопроверка</span><div class="actions">${btn("grade:no", "Повторить")}${btn("grade:yes", ic("check", 16) + "Решено")}</div></div></section><div class="line wrap">${link("lesson/" + t.ref, ic("book-open", 18) + "Теория № " + t.ref, "textlink")}${t.id === "v3" ? link("guide/93", "Формула Валлиса", "textlink") : ""}${similar.length ? link("task/" + pick(similar).id, "Похожая задача", "secondary") : ""}${next.id !== t.id ? link("task/" + next.id, "Далее " + arrow, "primary") : ""}</div>`
+ <div class="line wrap grading"><span>Самопроверка</span><div class="actions">${btn("grade:no", "Повторить")}${btn("grade:yes", ic("check", 16) + "Решено")}</div></div></section><div class="line wrap">${link("lesson/" + t.ref, ic("book-open", 18) + "Теория № " + t.ref, "textlink")}${t.id === "v3" ? link("guide/93", "Формула Валлиса", "textlink") : ""}${t.testNumber ? link("test/" + t.testNumber, "Все похожие", "textlink") : ""}${similar.length ? link("task/" + pick(similar).id, "Похожая задача", "secondary") : ""}${next.id !== t.id ? link("task/" + next.id, "Далее " + arrow, "primary") : ""}</div>`
   );
 }
 function graphBox(n = 32) {
@@ -635,7 +700,7 @@ function stats() {
 function settings() {
   return (
     head("Настройки") +
-    `<section class="panel"><h2>Оформление</h2>${btn("theme", "Сменить тему")} ${btn("goal", "Цель на день · " + st.goal)}</section><section class="panel"><h2>Офлайн-режим</h2><p id="offline">${offline ? "Курс загружен. Можно открывать даже без сети." : "Открой сайт по HTTPS с доступом в интернет и дождись загрузки курса."}</p><p>Для установки выбери в меню браузера «Установить приложение» или «На экран Домой». На iPhone открой меню «Поделиться» в Safari.</p>${install ? btn("install", "Установить", "primary") : ""}</section><section class="panel"><h2>Прогресс</h2><p>На каждом устройстве свой прогресс. Перед очисткой данных браузера сохрани резервную копию. При импорте текущие результаты заменяются.</p>${btn("export", ic("download", 17) + "Сохранить файл")} ${btn("import", ic("upload", 17) + "Загрузить файл")}</section><section class="panel"><h2>Об источниках</h2><p>Программа экзамена по математическому анализу для специальности «Информатика» на 2026–2027 учебный год и два варианта контрольных работ. Основной источник — А. А. Леваков, М. М. Васьковский, Д. А. Новичкова, «Математический анализ», часть 1, БГУ, 2024.</p><p>На сайте дан конспект доказательств с указанием страниц. Несчётность и часть о несобственных интегралах отмечены как дополнения. Пояснения и тренировочные задачи составлены для курса.</p><p>Выбери Levakov1.pdf для перехода к страницам оригинала в этой вкладке. Файл остаётся на устройстве до перезагрузки страницы. На телефоне просмотрщик может открыть первую страницу.</p>${btn("pdf:1", bookURL ? "Открыть пособие" : "Выбрать PDF")}</section>`
+    `<section class="panel"><h2>Оформление</h2>${btn("theme", "Сменить тему")} ${btn("goal", "Цель на день · " + st.goal)}</section><section class="panel"><h2>Офлайн-режим</h2><p id="offline">${offline ? "Курс загружен. Можно открывать даже без сети." : "Открой сайт по HTTPS с доступом в интернет и дождись загрузки курса."}</p><p>Для установки выбери в меню браузера «Установить приложение» или «На экран Домой». На iPhone открой меню «Поделиться» в Safari.</p>${install ? btn("install", "Установить", "primary") : ""}</section><section class="panel"><h2>Прогресс</h2><p>На каждом устройстве свой прогресс. Перед очисткой данных браузера сохрани резервную копию. При импорте текущие результаты заменяются.</p>${btn("export", ic("download", 17) + "Сохранить файл")} ${btn("import", ic("upload", 17) + "Загрузить файл")}</section><section class="panel"><h2>Об источниках</h2><p>Программа экзамена по математическому анализу для специальности «Информатика» на 2026–2027 учебный год и три контрольные работы. Основной источник — А. А. Леваков, М. М. Васьковский, Д. А. Новичкова, «Математический анализ», часть 1, БГУ, 2024.</p><p>На сайте дан конспект доказательств с указанием страниц. Несчётность и часть о несобственных интегралах отмечены как дополнения. Пояснения и тренировочные задачи составлены для курса.</p><p>Выбери Levakov1.pdf для перехода к страницам оригинала в этой вкладке. Файл остаётся на устройстве до перезагрузки страницы. На телефоне просмотрщик может открыть первую страницу.</p>${btn("pdf:1", bookURL ? "Открыть пособие" : "Выбрать PDF")}</section>`
   );
 }
 function simulation(type = "tkr", mode) {
@@ -644,23 +709,36 @@ function simulation(type = "tkr", mode) {
   return (
     head("Симулятор", "Ответы и разборы появятся после завершения.") +
     tabs(
-      ["tkr", "ikr", "exam"].map((t) => [
+      ["tkr", "ikr", "test", "exam"].map((t) => [
         "sim/" + t,
-        t === "exam" ? "Экзамен" : t.toUpperCase(),
+        t === "exam"
+          ? "Экзамен"
+          : t === "test"
+            ? "Тестовая КР"
+            : t.toUpperCase(),
       ]),
       "sim/" + type,
     ) +
-    `<section class="panel"><h2>${type === "exam" ? "Экзаменационный билет" : "Тренировочная контрольная"}</h2><p>${type === "exam" ? "Тренировочный формат — два вопроса и две задачи. Это не официальный состав билета." : "Шесть заданий. Пиши решения здесь или на бумаге."}</p><div class="filters">${
-      type !== "exam"
+    `<section class="panel"><h2>${type === "exam" ? "Экзаменационный билет" : type === "test" ? "Тестовая КР" : "Тренировочная контрольная"}</h2><p>${type === "exam" ? "Тренировочный формат — два вопроса и две задачи. Это не официальный состав билета." : type === "test" ? "10 заданий по образцу тестовой КР. Для № 5 вводи коэффициент при дифференциале. Развёрнутые ответы сверишь после завершения." : "Шесть заданий. Пиши решения здесь или на бумаге."}</p><div class="filters">${
+      type === "test"
         ? select(
             "mode",
             [
-              ["new", "Новый вариант"],
-              ["past", "Вариант 1 · Прошлый год"],
+              ["past", "Исходный вариант"],
+              ["new", "Похожие задачи"],
             ],
-            mode,
+            mode || "past",
           )
-        : ""
+        : type !== "exam"
+          ? select(
+              "mode",
+              [
+                ["new", "Новый вариант"],
+                ["past", "Вариант 1 · Прошлый год"],
+              ],
+              mode,
+            )
+          : ""
     }<label>Минуты <input id="minutes" type="number" min="1" max="240" value="${type === "exam" ? 90 : 60}"></label></div>${btn("start:" + type, ic("play", 17) + "Начать", "primary")}</section><section class="panel"><h2>Завершённые работы</h2>${st.runs.map((r, i) => btn("review:" + i, esc(r.title) + " · " + dayText(r.day) + " · " + scoreRun(r), "row")).join("") || "<p>Здесь сохранятся последние 10 работ.</p>"}</section>`
   );
 }
@@ -670,7 +748,11 @@ function makeRun(type) {
     return notify("Укажи от 1 до 240 минут");
   const past = $("#mode")?.value === "past";
   let ids = [];
-  if (past)
+  if (type === "test")
+    ids = testPaper.map((t) =>
+      past ? t.id : pick(testGroup(t.testNumber)).id,
+    );
+  else if (past)
     ids = (type === "tkr" ? bank.slice(0, 6) : bank.slice(6, 12)).map(
       (t) => t.id,
     );
@@ -726,9 +808,11 @@ function makeRun(type) {
     answers: {},
     marks: {},
     title:
-      type === "exam"
-        ? "Экзамен"
-        : type.toUpperCase() + (past ? " · Вариант 1" : ""),
+      type === "test"
+        ? "Тестовая КР · " + (past ? "Исходный вариант" : "Тренировка")
+        : type === "exam"
+          ? "Экзамен"
+          : type.toUpperCase() + (past ? " · Вариант 1" : ""),
   };
   save();
   render();
@@ -812,6 +896,9 @@ function render(scroll = true) {
     case "ikr":
       page = practice(tab, a, b, c, d);
       break;
+    case "test":
+      page = testPage(a);
+      break;
     case "lesson":
       nav = b === "exam" ? "exam" : "theory";
       if (lesson(a)?.n) page = theory(lesson(a), b);
@@ -837,7 +924,10 @@ function render(scroll = true) {
       page = settings();
       break;
     case "sim":
-      page = simulation(["tkr", "ikr", "exam"].includes(a) ? a : "tkr", b);
+      page = simulation(
+        ["tkr", "ikr", "test", "exam"].includes(a) ? a : "tkr",
+        b,
+      );
       break;
     case "review":
       nav = "sim";

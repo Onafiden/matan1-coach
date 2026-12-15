@@ -123,6 +123,30 @@ try {
   await page.context().setOffline(true);
   await page.reload();
   await page.waitForSelector("aside .status", { state: "attached" });
+  await go("test");
+  assert.equal(await page.locator(".problem").count(), 10);
+  await snap("paper");
+  await page.locator('a[href="#task/p5"]').click();
+  await page.waitForSelector(".exercise");
+  await page.locator('a[href="#test/5"]').click();
+  await page.waitForSelector(".problem");
+  assert.equal(await page.locator(".problem").count(), 12);
+  await go("sim/test");
+  await click("start:test");
+  assert.equal(await page.locator(".part").count(), 10);
+  await page.fill('[data-answer="p10"]', "2*pi*sqrt(2)");
+  await click("finish");
+  await click("confirm");
+  await page.waitForSelector('[data-do="mark:0:p10:yes"]');
+  assert.ok(
+    (await page.locator('[data-id="p10"]').innerText()).includes("Зачтено"),
+  );
+  await go("sim/test/new");
+  await click("start:test");
+  for (let n = 1; n <= 10; n++)
+    assert.equal(await page.locator('[data-id^="p' + n + '-"]').count(), 1);
+  await click("finish");
+  await click("confirm");
   for (let route of [
     "home",
     "theory",

@@ -11,7 +11,13 @@ import {
   extra,
 } from "../src/course.js";
 import { check, parse } from "../src/check.js";
-const bank = generate(data.patterns, data.fixed, data.workshop);
+const bank = generate(
+  data.patterns,
+  data.fixed,
+  data.workshop,
+  data.testPaper,
+  data.testPractice,
+);
 test("92 questions and printable lessons", () => {
   assert.equal(data.theory.length, 92);
   for (let q of data.theory)
@@ -22,7 +28,9 @@ test("92 questions and printable lessons", () => {
 test("All variants, keys and topics", () => {
   console.log(bank.length, "tasks", bank.filter((t) => t.key).length, "auto");
   assert.equal(data.fixed.length, 12);
-  assert.equal(bank.length, 800);
+  assert.equal(bank.filter((t) => !t.testNumber).length, 800);
+  assert.equal(bank.length, 930);
+  assert.equal(new Set(bank.map((t) => t.id)).size, bank.length);
   assert.equal(new Set(bank.map((t) => t.ref)).size, 92);
   assert.equal(new Set(bank.map((t) => t.q)).size, bank.length);
   for (let t of bank) {
@@ -40,6 +48,51 @@ test("All variants, keys and topics", () => {
   }
   for (let i = 0; i < topics.length; i++)
     assert.ok(bank.some((t) => t.topic === i));
+});
+test("Test paper has ten matched sets and independently checked answers", () => {
+  const task = (id) => bank.find((t) => t.id === id);
+  assert.equal(data.testPaper.length, 10);
+  for (let n = 1; n <= 10; n++) {
+    const original = task("p" + n);
+    const group = bank.filter(
+      (t) => t.family === original.family && t !== original,
+    );
+    assert.equal(group.length, 12);
+    assert.ok(group.every((t) => t.ref === original.ref && t.testNumber === n));
+  }
+  for (const [n, input] of [
+    [1, "1/exp(x^2/2)"],
+    [3, "0"],
+    [4, "1/sqrt(1+exp(-2*x))"],
+    [5, "-1024*(x*cos(2*x)+5*sin(2*x))"],
+    [6, "x*(sin(ln(x))+cos(ln(x)))/2+C"],
+    [10, "sqrt(8)*pi"],
+  ]) {
+    assert.equal(check(input, task("p" + n).key), true);
+    assert.equal(check("1", task("p" + n).key), false);
+  }
+  for (let a = 2; a <= 13; a++) {
+    const F = parse(task("p6-" + a).key.slice(1));
+    for (const x of [0.7, 1.4, 2.3]) {
+      const h = 1e-6;
+      assert.ok(
+        Math.abs((F(x + h) - F(x - h)) / (2 * h) - Math.sin(a * Math.log(x))) <
+          1e-7,
+      );
+    }
+    const N = 512;
+    let total = 0;
+    for (let i = 0; i < N; i++) {
+      const x = (i * 2 * Math.PI) / N,
+        s = Math.sin(x),
+        c = Math.cos(x);
+      total += 1 / (s ** 4 + c ** 4 + (a + 2) * s * s * c * c);
+    }
+    assert.ok(
+      Math.abs((total * 2 * Math.PI) / N - parse(task("p10-" + a).key)(0)) <
+        1e-10,
+    );
+  }
 });
 test("Every formula parses", () => {
   const seen = new Set();

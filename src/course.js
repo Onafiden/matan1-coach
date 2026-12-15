@@ -16,9 +16,9 @@ export const topicOf = (n) =>
     : n >= 29 && n <= 31
       ? 3
       : [4, 12, 15, 23, 41, 52, 66, 74, 89, 92].findIndex((end) => n <= end);
-export function generate(rows, fixed, workshop) {
+export function generate(rows, fixed, workshop, testPaper, testPractice) {
   const bank = [];
-  function add(id, row, family) {
+  function add(id, row, family, testNumber) {
     let [ref, level, q, h1, h2, steps, answer, error, key, alt] =
       row.split("§");
     bank.push({
@@ -35,13 +35,16 @@ export function generate(rows, fixed, workshop) {
       alt,
       topic: topicOf(+ref),
       family,
-      type: id.startsWith("v")
-        ? Number(id.slice(1)) <= 6
-          ? "tkr"
-          : "ikr"
-        : key
-          ? "ikr"
-          : "tkr",
+      testNumber,
+      type: testNumber
+        ? "ikr"
+        : id.startsWith("v")
+          ? Number(id.slice(1)) <= 6
+            ? "tkr"
+            : "ikr"
+          : key
+            ? "ikr"
+            : "tkr",
     });
   }
   fixed.forEach((s, i) => add("v" + (i + 1), s));
@@ -82,6 +85,24 @@ export function generate(rows, fixed, workshop) {
         seen.add(question);
       }
     }
+  testPaper.forEach((row, i) =>
+    add("p" + (i + 1), row, "paper" + (i + 1), i + 1),
+  );
+  for (let a = 2; a <= 13; a++) {
+    const params = {
+      a,
+      b: 2 + ((a + 1) % 5),
+      sq: a * a,
+      twice: 2 * a,
+      den: 1 + a * a,
+      plus: a + 2,
+      four: a + 4,
+    };
+    testPractice.forEach((pattern, i) => {
+      const row = pattern.replace(/@([a-z]+)/g, (_, name) => params[name]);
+      add("p" + (i + 1) + "-" + a, row, "paper" + (i + 1), i + 1);
+    });
+  }
   return bank;
 }
 export function schedule(prev, ok, day) {
